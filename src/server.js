@@ -1,46 +1,55 @@
-
 import express from 'express';
 import cors from 'cors';
+import pino from 'pino-http';
+import cookieParser from 'cookie-parser';
+import { errors as celebrateErrors } from 'celebrate';
 import 'dotenv/config';
 
 import { connectMongoDB } from './db/connectMongoDB.js';
-import { logger } from './middleware/logger.js';
+import authRouter from './routes/authRoutes.js';
+import notesRouter from './routes/notesRoutes.js';
 import { notFoundHandler } from './middleware/notFoundHandler.js';
 import { errorHandler } from './middleware/errorHandler.js';
-import notesRouter from './routes/notesRoutes.js';
-import { errors as celebrateErrors } from 'celebrate';
 
 const app = express();
 const PORT = process.env.PORT ?? 3000;
 
-// ===== Global middleware =====
-app.use(logger);
-app.use(cors());
 app.use(express.json());
+app.use(cors());
+app.use(cookieParser());
 
-// ===== Routes =====
+app.use(
+  pino({
+    level: 'info',
+    transport: {
+      target: 'pino-pretty',
+      options: {
+        colorize: true,
+        translateTime: 'HH:MM:ss',
+        ignore: 'pid,hostname',
+        messageFormat:
+          '{req.method} {req.url} {res.statusCode} - {responseTime}ms',
+        hideObject: true,
+      },
+    },
+  }),
+);
+
+app.use(authRouter);
 app.use(notesRouter);
 
-// ===== 404 =====
 app.use(notFoundHandler);
-
-// ===== Celebrate validation errors =====
 app.use(celebrateErrors());
-
-// ===== Global error handler =====
 app.use(errorHandler);
 
-// ===== Start server =====
 const startServer = async () => {
-  try {
-    await connectMongoDB();
-    app.listen(PORT, () => {
-      console.log(`Server is running on port ${PORT}`);
-    });
-  } catch (err) {
-    console.error('Failed to start server:', err.message);
-    process.exit(1);
-  }
+  await connectMongoDB();
+  app.listen(PORT, () => {
+    console.log(`Server is running on port ${PORT}`);
+  });
 };
 
-startServer();
+startServer().catch(err => {
+  console.error('Failed to start server:', err.message);
+  process.exit(1);
+});
